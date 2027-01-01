@@ -1,7 +1,7 @@
 // 위에서 내려다본 수영장. 키를 칠 때마다 내 선수가 팔을 젓는다. 움직임이 없으면 그리기를 멈춘다.
 const Swim = (() => {
-  const CAP = { me: '#ffd426', fr: '#ff5b4a', best: '#ffffff', pace: '#123a5c' }, SUIT = { me: '#1b2fd0', fr: '#8f1d2c', best: '#33475c', pace: '#0c2740' };
-  const SKIN = { me: '#f0bd97', fr: '#c98d63', best: '#f3c9a8', pace: '#a87050' };
+  const CAP = { me: '#ffd426', fr: '#ff5b4a', best: '#ffffff', pace: '#123a5c', v0: '#ff5b4a', v1: '#ffffff', v2: '#37d67a', v3: '#ff9a3d', v4: '#c9a2ff' }, SUIT = { me: '#1b2fd0', fr: '#8f1d2c', best: '#33475c', pace: '#0c2740', v0: '#8f1d2c', v1: '#33475c', v2: '#0c5a3a', v3: '#7a3410', v4: '#4b2a8c' };
+  const SKIN = { me: '#f0bd97', fr: '#c98d63', best: '#f3c9a8', pace: '#a87050', v0: '#c98d63', v1: '#f3c9a8', v2: '#a87050', v3: '#eeb890', v4: '#8a5a40' };
   const STEP = .17, still = matchMedia('(prefers-reduced-motion: reduce)');
   let cv, g, W, H, L, R, sw = [], drops = [], rings = [], raf = 0, last = 0, awake = 0, time = 0, dark = false;
   const ro = new ResizeObserver(() => { size(); wake(200); });

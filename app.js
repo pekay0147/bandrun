@@ -8,7 +8,8 @@ const day = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1)
 const KEY = 'bandrun1';
 const DB = { xp: 0, runs: [], best: {}, hit: {}, miss: {}, bad: {}, own: '', set: { kind: 'r', i: 0, topic: 'env', secs: 0, blind: false, pace: 40, view: 'swim' } };
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(DB, o, { set: { ...DB.set, ...o.set } }); } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch {} Cloud.touch(); };
+let live = null; // 실시간 대결 중이면 {set: 원래 설정}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(live ? { ...DB, set: live.set } : DB)); } catch {} Cloud.touch(); };
 const S = DB.set;
 if (S.kind === 'f' || S.kind === 'd') S.kind = 'r';
 
@@ -107,6 +108,7 @@ function drawGloss() {
 
 // ---------- 트랙 ----------
 function racers() {
+  if (live) return [{ id: 'me', name: '나', at: () => netChars(), wpm: () => elapsed() > 1 ? Math.round(netChars() / 5 / (elapsed() / 60)) : 0 }, ...Duel.others()];
   const a = [{ id: 'me', name: '나', at: () => netChars(), wpm: () => elapsed() > 1 ? Math.round(netChars() / 5 / (elapsed() / 60)) : 0 }];
   if (friend) a.push({ id: 'fr', name: friend.name, at: t => ghostAt(friend.g, t), wpm: () => wpmOf(friend.g) });
   if (R.best) a.push({ id: 'best', name: '내 최고', at: t => ghostAt(R.best, t), wpm: () => wpmOf(R.best) });
@@ -128,7 +130,7 @@ function moveTrack() {
   R.racers.forEach((r, i) => {
     const n = r.at(t), p = Math.min(1, n / goal), el = lanes[i].querySelector('.run');
     el.style.width = p * 100 + '%'; pos.push({ p, n });
-    if (!i) lanes[0].querySelector('b').textContent = r.wpm();
+    if (!i || live) lanes[i].querySelector('b').textContent = r.wpm();
   });
   if (S.view === 'swim') Swim.update(pos);
 }
@@ -138,13 +140,16 @@ function tick() {
   const t = elapsed();
   while (R.samples.length < Math.floor(t / 2)) R.samples.push(netChars());
   if (S.secs && t >= S.secs) return finish(S.secs);
+  if (live && t > 300) return finish(t);
   if (t > 1200) return reset();
+  if (live) Duel.progress(netChars(), R.racers[0].wpm());
   $('clock').textContent = S.secs ? Math.ceil(S.secs - t) : Math.floor(t);
   moveTrack();
 }
 $('inp').addEventListener('input', () => {
   if (R.done) return;
   const inp = $('inp'); let v = inp.value;
+  if (live && !R.start) { inp.value = ''; return; }
   if (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/.test(v)) { inp.blur(); inp.value = R.typed; $('hint').textContent = '한글로 입력되고 있어요. 한/영 키를 누르고 다시 시작하세요.'; setTimeout(() => { inp.value = R.typed; inp.focus(); }, 30); return; }
   v = v.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u00a0/g, ' ').replace(/^ +/, '').replace(/ {2,}/g, ' ');
   if (v.length - R.typed.length > 30) v = R.typed;
@@ -179,6 +184,7 @@ document.fonts?.addEventListener('loadingdone', () => { if (R && !$('play').hidd
 addEventListener('keydown', e => {
   if (e.key === 'Tab') document.body.classList.remove('typing');
   if ($('practice').hidden || e.isComposing) return;
+  if (e.key === 'Escape' && live) return;
   if (e.key === 'Escape') { e.preventDefault(); reset(); $('inp').focus(); return; }
   const a = document.activeElement;
   if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !$('play').hidden && (a === document.body || a.tagName === 'BUTTON' || a.tagName === 'A')) $('inp').focus();
@@ -213,11 +219,11 @@ function finish(d) {
     fine.forEach(w => { if (DB.bad[w] && !missed.includes(w) && --DB.bad[w] <= 0) delete DB.bad[w]; });
   }
   save(); drawLevel();
-  const quiz = S.kind === 'r' && !S.secs && valid ? READING[S.i].quiz : [];
+  const quiz = S.kind === 'r' && !S.secs && valid && !live ? READING[S.i].quiz : [];
   const line = !valid ? '정확도가 60%보다 낮거나 너무 짧아서 기록하지 않았습니다.' : rivals.length ? `${rivals.length + 1}명 중 ${rank}위${isBest && R.best ? ', 내 최고 기록 경신' : ''}` : isBest ? '이 코스의 최고 기록입니다' : '완주했습니다';
   $('play').hidden = true; $('result').hidden = false;
   $('result').innerHTML = `<div class="score"><div><h2 tabindex="-1" id="rh">${line}</h2><p class="big">${wpm}<small>WPM</small></p><p>정확도 ${acc}%, ${Math.round(d)}초, +${xp} XP</p><p id="place" role="status"></p></div><div><svg class="chart" id="rc" role="img" aria-label="시간에 따른 속도 변화"></svg></div></div>
-  <div class="row acts"><button class="main" id="go1">${S.kind === 'c' || S.kind === 'd' ? '한 번 더' : '다음으로'}</button><button id="go2">같은 글 다시</button>${valid ? '<label>별명 <input id="nick" maxlength="12" size="10"></label><button id="share">도전 코드 복사</button>' : ''}<span id="shareMsg" role="status"></span></div><textarea id="codeOut" rows="3" readonly hidden aria-label="도전 코드"></textarea>
+  ${live ? '<div class="row acts"><button class="main" id="rematch" hidden></button><button id="lobby">대기실로</button><span id="vsMsg" role="status"></span></div><ol class="board" id="vs"></ol>' : ''}<div class="row acts"${live ? ' hidden' : ''}><button class="main" id="go1">${S.kind === 'c' || S.kind === 'd' ? '한 번 더' : '다음으로'}</button><button id="go2">같은 글 다시</button>${valid ? '<label>별명 <input id="nick" maxlength="12" size="10"></label><button id="share">도전 코드 복사</button>' : ''}<span id="shareMsg" role="status"></span></div><textarea id="codeOut" rows="3" readonly hidden aria-label="도전 코드"></textarea>
   ${quiz.length ? '<h3>읽은 내용 확인: True, False, Not Given</h3><div id="quiz"></div>' : ''}
   ${missed.length ? `<h3>틀린 단어</h3><ul class="list">${missed.slice(0, 24).map(w => `<li><b lang="en">${esc(w)}</b>${esc(GLOSS[w] || '')}</li>`).join('')}</ul>` : ''}`;
   const pts = g.c.map((c, i) => [(i + 1) * 2, Math.round((c - (g.c[i - 3] || 0)) / 5 / (Math.min(i + 1, 3) * 2 / 60))]);
@@ -237,6 +243,7 @@ function finish(d) {
     };
   }
   if (quiz.length) drawQuiz(quiz);
+  if (live) { Duel.done({ n, wpm, acc, ok: valid }); Duel.bind(); }
   if (valid) Cloud.finish({ kind: S.kind, n, d: g.d, acc, won }, $('place'));
   // 마지막 키가 버튼을 누르지 않도록 제목에 초점을 둔다
   $('rh').focus({ preventScroll: true });
@@ -339,11 +346,12 @@ function drawWords() {
   $('wl').onclick = e => { const t = e.target.dataset.t; if (t) { S.kind = 'v'; S.topic = t; change(); location.hash = 'practice'; } };
 }
 function route() {
-  const views = ['stats', 'words', ...(Cloud.on ? ['rank', 'account'] : [])], v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'practice';
+  const views = ['stats', 'words', ...(Cloud.on ? ['duel', 'rank', 'account'] : [])], h = Duel.on && location.hash.startsWith('#room-') ? 'duel' : location.hash.slice(1), v = views.includes(h) ? h : 'practice';
+  if (v !== 'practice' && live) endLive();
   if (v !== 'practice' && R?.start && !R.done) reset();
-  ['practice', 'stats', 'words', 'rank', 'account'].forEach(s => $(s).hidden = s !== v);
+  ['practice', 'stats', 'words', 'duel', 'rank', 'account'].forEach(s => $(s).hidden = s !== v);
   document.querySelectorAll('nav a, #me').forEach(a => a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  if (v === 'stats') drawStats(); if (v === 'words') drawWords(); Cloud.draw(v);
+  if (v === 'stats') drawStats(); if (v === 'words') drawWords(); Cloud.draw(v); Duel.draw(v);
   scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
@@ -352,6 +360,26 @@ const blank = () => ({ xp: 0, runs: [], best: {}, hit: {}, miss: {}, bad: {}, ow
 const mine = o => Object.fromEntries(Object.keys(blank()).map(k => [k, o[k] ?? blank()[k]]));
 const redraw = () => { drawLevel(); if (!$('stats').hidden) drawStats(); };
 const sum = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
+// ---------- 실시간 대결 ----------
+function endLive() { Duel.quit(); Object.assign(S, live.set); live = null; document.body.classList.remove('racing'); $('count').hidden = true; change(); }
+Duel.init({
+  valid: c => ['r', 'e', 'v'].includes(c.k) && Number.isInteger(c.i) && c.i >= 0 && c.i < (c.k === 'r' ? READING : c.k === 'e' ? WRITING : [0]).length && Object.hasOwn(VOCAB, c.t) && [0, 30, 60].includes(c.s) && Number.isInteger(c.e),
+  texts: () => [...READING.map((p, i) => ['r:' + i, '리딩: ' + p.ko]), ...Object.entries(VOCAB).map(([k, v]) => ['v:' + k, '어휘: ' + v[0]]), ...WRITING.map((p, i) => ['e:' + i, '라이팅: ' + p.ko])],
+  label: c => c.k === 'v' ? '어휘 ' + VOCAB[c.t][0] : c.k === 'r' ? '리딩 ' + READING[c.i].ko : '라이팅 ' + WRITING[c.i].ko,
+  end: () => { if (live) endLive(); },
+  begin(c, wait) {
+    const go = performance.now() + wait, me = live = { set: live ? live.set : { ...S } };
+    Object.assign(S, { kind: c.k, i: c.i, topic: c.t, secs: c.s, blind: false }); seed = c.e; friend = null;
+    document.body.classList.add('racing'); location.hash = 'practice'; $('practice').hidden = false; ['stats', 'words', 'duel', 'rank', 'account'].forEach(v => $(v).hidden = true);
+    reset(); $('inp').focus({ preventScroll: true }); $('hint').textContent = '휴대폰이라면 글을 눌러 키보드를 미리 열어두세요.';
+    const tickDown = () => {
+      if (live !== me) return; const left = go - performance.now();
+      if (left > 0) { $('count').hidden = false; $('count').textContent = Math.ceil(left / 1000); return setTimeout(tickDown, Math.min(100, left)); }
+      $('count').hidden = true; $('hint').textContent = ''; $('inp').value = ''; R.start = performance.now(); timer = setInterval(tick, 200); $('inp').focus({ preventScroll: true }); moveTrack();
+    };
+    tickDown();
+  }
+});
 const reread = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(DB, mine(o)); } catch {} };
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { reread(); redraw(); } });
 Cloud.init({

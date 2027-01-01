@@ -2,7 +2,7 @@
 const Cloud = (() => {
   const on = !!(SB_URL && SB_KEY && self.supabase), $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  if (!on) return { on, init() {}, touch() {}, finish() {}, draw() {} };
+  if (!on) return { on, init() {}, touch() {}, finish() {}, draw() {}, nick: () => null };
   const params = new URLSearchParams(location.search + '&' + location.hash.slice(1)), linkError = params.get('error_description');
   const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'pkce' } });
   const home = location.origin + location.pathname;
@@ -103,5 +103,5 @@ const Cloud = (() => {
     });
     addEventListener('pagehide', () => { if (timer) push().catch(() => {}); });
   }
-  return { on, init, touch, finish, draw };
+  return { on, init, touch, finish, draw, sb, nick: () => nick };
 })();

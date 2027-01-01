@@ -6,6 +6,7 @@ IELTS 지문, 어휘, 라이팅 표현으로 타이핑을 연습하고 경쟁하
 - `data.js` 지문, 문제, 어휘. 모두 직접 쓴 연습용 글입니다.
 - `app.js` 타이핑, 결과, 기록 화면
 - `swim.js` 수영장 경주 화면
+- `duel.js` 실시간 대결 (Supabase Realtime 채널, DB 저장 없음)
 - `cloud.js` 로그인, 기록 동기화, 랭킹
 - `config.js` Supabase 주소와 공개용 키. 비우면 로그인과 랭킹이 숨겨집니다. 비밀 키는 넣지 않습니다.
 - `supabase/bandrun.sql` DB 구조. 밴드업과 같은 프로젝트를 쓰며 밴드런 것은 이름이 `br_`로 시작합니다.
