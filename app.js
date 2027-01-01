@@ -25,7 +25,9 @@ function shuffle(list, seed) { // 같은 시드면 친구와 같은 순서가 �
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const plain = t => normal(t).split(' ').map(x => ({ t: x, g: GLOSS[clean(x)] && clean(x) + ' ' + GLOSS[clean(x)] }));
+const WORDS = Object.fromEntries(ENTRIES);
+// 같은 단어도 글마다 뜻이 다르므로 그 글의 뜻풀이를 먼저 쓴다
+const plain = (t, own = GLOSS) => normal(t).split(' ').map(x => { const w = clean(x), g = Object.hasOwn(own, w) ? own[w] : Object.hasOwn(WORDS, w) && WORDS[w]; return { t: x, g: g ? w + ' ' + g : undefined }; });
 const phrases = list => list.flatMap(([w, ko, ph]) => ph.split(' ').map((x, i, a) => ({ t: x + (i === a.length - 1 ? ',' : ''), g: w + ' ' + ko, blindG: ko, head: x === w })));
 function weakKeys() {
   return Object.keys(DB.hit).filter(c => /[a-z]/.test(c) && DB.hit[c] >= 8 && DB.miss[c] > 0)
@@ -40,8 +42,8 @@ let seed = 1 + Math.floor(Math.random() * 1e6), friend = null, customText = DB.o
 function build() {
   const min = S.secs * 3; let words = [], n = 0;
   const fill = f => { do words.push(...f(n++)); while (words.length < min); };
-  if (S.kind === 'r' || S.kind === 'e') { const L = S.kind === 'r' ? READING : WRITING; fill(k => plain(L[(S.i + k) % L.length].text)); }
-  else if (S.kind === 'v') fill(k => phrases(shuffle(VOCAB[S.topic][1], seed + k).slice(0, 10)));
+  if (S.kind === 'r' || S.kind === 'e') { const L = S.kind === 'r' ? READING : WRITING; fill(k => { const p = L[(S.i + k) % L.length]; return plain(p.text, p.gloss); }); }
+  else if (S.kind === 'v') fill(k => phrases(shuffle(friend?.old ? VOCAB[S.topic][1].slice(0, 12) : VOCAB[S.topic][1], seed + k).slice(0, 10)));
   else if (S.kind === 'd') fill(() => phrases(weakList()));
   else fill(() => plain(customText));
   words.at(-1).t = words.at(-1).t.replace(/,$/, '');
@@ -65,7 +67,7 @@ function reset() {
   $('inp').value = ''; $('result').hidden = true; $('play').hidden = false;
   $('text').innerHTML = words.map(() => '<span class="w"></span>').join(' ') + '<div id="caret"></div>';
   words.forEach((_, i) => drawWord(i));
-  $('text').scrollTop = 0;
+  $('text').scrollTo({ top: 0, behavior: 'instant' });
   $('clock').textContent = S.secs; $('acc').textContent = 100;
   $('hint').textContent = '글자를 입력하면 바로 출발합니다.';
   $('next').textContent = S.kind === 'v' ? '다른 단어' : '다음 지문'; $('next').hidden = S.kind === 'c' || S.kind === 'd';
@@ -219,20 +221,21 @@ function finish(d) {
     fine.forEach(w => { if (DB.bad[w] && !missed.includes(w) && --DB.bad[w] <= 0) delete DB.bad[w]; });
   }
   save(); drawLevel();
+  const means = {}; R.words.forEach(w => { const k = clean(w.t); if (w.g?.startsWith(k + ' ')) means[k] = w.g.slice(k.length + 1); });
   const quiz = S.kind === 'r' && !S.secs && valid && !live ? READING[S.i].quiz : [];
   const line = !valid ? '정확도가 60%보다 낮거나 너무 짧아서 기록하지 않았습니다.' : rivals.length ? `${rivals.length + 1}명 중 ${rank}위${isBest && R.best ? ', 내 최고 기록 경신' : ''}` : isBest ? '이 코스의 최고 기록입니다' : '완주했습니다';
   $('play').hidden = true; $('result').hidden = false;
   $('result').innerHTML = `<div class="score"><div><h2 tabindex="-1" id="rh">${line}</h2><p class="big">${wpm}<small>WPM</small></p><p>정확도 ${acc}%, ${Math.round(d)}초, +${xp} XP</p><p id="place" role="status"></p></div><div><svg class="chart" id="rc" role="img" aria-label="시간에 따른 속도 변화"></svg></div></div>
   ${live ? '<div class="row acts"><button class="main" id="rematch" hidden></button><button id="lobby">대기실로</button><span id="vsMsg" role="status"></span></div><ol class="board" id="vs"></ol>' : ''}<div class="row acts"${live ? ' hidden' : ''}><button class="main" id="go1">${S.kind === 'c' || S.kind === 'd' ? '한 번 더' : '다음으로'}</button><button id="go2">같은 글 다시</button>${valid ? '<label>별명 <input id="nick" maxlength="12" size="10"></label><button id="share">도전 코드 복사</button>' : ''}<span id="shareMsg" role="status"></span></div><textarea id="codeOut" rows="3" readonly hidden aria-label="도전 코드"></textarea>
   ${quiz.length ? '<h3>읽은 내용 확인: True, False, Not Given</h3><div id="quiz"></div>' : ''}
-  ${missed.length ? `<h3>틀린 단어</h3><ul class="list">${missed.slice(0, 24).map(w => `<li><b lang="en">${esc(w)}</b>${esc(GLOSS[w] || '')}</li>`).join('')}</ul>` : ''}`;
+  ${missed.length ? `<h3>틀린 단어</h3><ul class="list">${missed.slice(0, 24).map(w => `<li><b lang="en">${esc(w)}</b>${esc(means[w] || (Object.hasOwn(GLOSS, w) ? GLOSS[w] : ''))}</li>`).join('')}</ul>` : ''}`;
   const pts = g.c.map((c, i) => [(i + 1) * 2, Math.round((c - (g.c[i - 3] || 0)) / 5 / (Math.min(i + 1, 3) * 2 / 60))]);
   chart($('rc'), pts.length > 1 ? pts : [[0, wpm], [d, wpm]], '초');
   $('go1').onclick = () => { advance(); $('inp').focus(); };
   $('go2').onclick = () => { reset(); $('inp').focus(); };
   if (valid) {
     $('nick').value = DB.nick || '';
-    const snap = { v: 1, k: S.kind, i: S.i, t: S.topic, s: S.secs, b: S.blind ? 1 : 0, e: seed, g };
+    const snap = { v: friend?.old ? 1 : 2, k: S.kind, i: S.i, t: S.topic, s: S.secs, b: S.blind ? 1 : 0, e: seed, g };
     if (S.kind === 'c') snap.x = customText;
     if (S.kind === 'd') { snap.k = 'c'; snap.x = R.words.map(w => w.t).join(' ').slice(0, 3000); }
     $('share').onclick = async () => {
@@ -272,7 +275,7 @@ function decode(str) {
   try {
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))), num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b;
     const len = o.k === 'r' ? READING.length : o.k === 'e' ? WRITING.length : 1e9;
-    const ok = o.v === 1 && ['r', 'e', 'v', 'c'].includes(o.k) && Number.isInteger(o.i) && num(o.i, 0, len - 1) && [0, 30, 60].includes(o.s) && Object.hasOwn(VOCAB, o.t) && Number.isInteger(o.e) && num(o.g?.d, 1, 1300) && num(o.g.n, 1, 20000) && Array.isArray(o.g.c) && o.g.c.length < 700 && o.g.c.every(v => num(v, 0, 20000)) && wpmOf(o.g) <= 300 && (o.k !== 'c' || typeof o.x === 'string' && o.x.trim() && o.x.length <= 3000);
+    const ok = (o.v === 1 || o.v === 2) && ['r', 'e', 'v', 'c'].includes(o.k) && Number.isInteger(o.i) && num(o.i, 0, len - 1) && [0, 30, 60].includes(o.s) && Object.hasOwn(VOCAB, o.t) && Number.isInteger(o.e) && num(o.g?.d, 1, 1300) && num(o.g.n, 1, 20000) && Array.isArray(o.g.c) && o.g.c.length < 700 && o.g.c.every(v => num(v, 0, 20000)) && wpmOf(o.g) <= 300 && (o.k !== 'c' || typeof o.x === 'string' && o.x.trim() && o.x.length <= 3000);
     return ok ? o : null;
   } catch { return null; }
 }
@@ -281,18 +284,20 @@ $('friend').onsubmit = e => {
   e.preventDefault(); const o = decode($('code').value);
   if (!o) { $('codeMsg').textContent = '읽을 수 없는 코드입니다. BR1.으로 시작하는 코드 전체를 붙여넣었는지 확인하세요.'; return; }
   Object.assign(S, { kind: o.k, i: o.k === 'r' || o.k === 'e' ? o.i : 0, topic: o.t, secs: o.s, blind: !!o.b }); seed = o.e; if (o.k === 'c') customText = o.x;
-  friend = { name: String(o.n || '친구').slice(0, 12), g: o.g };
+  friend = { name: String(o.n || '친구').slice(0, 12), g: o.g, old: o.v === 1 }; // v1은 주제마다 단어가 12개이던 때의 코드
   $('code').value = ''; $('codeMsg').textContent = ''; $('friend').hidden = true; $('friendBtn').setAttribute('aria-expanded', false);
   controls(); reset(); $('hint').textContent = `${friend.name}의 기록 ${wpmOf(o.g)} WPM에 도전합니다. 입력하면 출발합니다.`; $('inp').focus();
 };
 
 // ---------- 설정 ----------
+const option = (k, l) => `<option value="${k}">${esc(l)}</option>`, group = (l, body) => body && `<optgroup label="${l}">${body}</optgroup>`;
+const byLevel = (f, pre = '') => ['쉬움', '보통', '어려움'].map((l, n) => group(pre + l, READING.map((p, i) => p.level === n + 1 ? f(p, i) : '').join(''))).join('');
+const byTask = (f, pre = '') => ['Task 1', 'Task 2'].map(l => group(pre + l, WRITING.map((p, i) => p.title.startsWith(l) ? f(p, i) : '').join(''))).join('');
 const KINDS = { r: '리딩 지문', v: '어휘', e: '라이팅 표현', c: '내 지문', d: '약점 드릴' };
 function controls() {
   $('kinds').innerHTML = Object.entries(KINDS).map(([k, l]) => `<button data-k="${k}" aria-pressed="${S.kind === k}">${l}</button>`).join('');
   $('times').innerHTML = [[0, '끝까지'], [30, '30초'], [60, '60초']].map(([k, l]) => `<button data-s="${k}" aria-pressed="${S.secs === k}">${l}</button>`).join('');
-  const list = S.kind === 'v' ? Object.entries(VOCAB).map(([k, v]) => [k, v[0]]) : (S.kind === 'e' ? WRITING : READING).map((p, i) => [i, p.ko + ' · ' + p.title]);
-  $('pick').innerHTML = list.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join(''); $('pick').value = S.kind === 'v' ? S.topic : S.i;
+  $('pick').innerHTML = S.kind === 'v' ? Object.entries(VOCAB).map(([k, v]) => option(k, v[0])).join('') : S.kind === 'e' ? byTask((p, i) => option(i, p.ko + ' · ' + p.title.replace(/^Task \d: /, ''))) : byLevel((p, i) => option(i, p.ko + ' · ' + p.title)); $('pick').value = S.kind === 'v' ? S.topic : S.i;
   $('pickL').hidden = S.kind === 'c' || S.kind === 'd'; $('pickL').firstChild.data = S.kind === 'v' ? '주제 ' : '지문 ';
   $('blindL').hidden = S.kind !== 'v'; $('blind').checked = S.blind;
   $('pace').innerHTML = [0, 20, 30, 40, 50, 60, 70, 80, 100].map(v => `<option value="${v}">${v ? v + ' WPM' : '없음'}</option>`).join(''); $('pace').value = S.pace;
@@ -337,7 +342,7 @@ function drawStats() {
   $('drill').onclick = () => { S.kind = 'd'; change(); location.hash = 'practice'; };
 }
 function drawWords() {
-  $('words').innerHTML = '<h2>주제별 어휘 60개</h2><label>찾기 <input id="find" type="search" placeholder="영어 또는 뜻"></label><div id="wl"></div>';
+  $('words').innerHTML = `<h2>주제별 어휘 ${ENTRIES.length}개</h2>` + '<label>찾기 <input id="find" type="search" placeholder="영어 또는 뜻"></label><div id="wl"></div>';
   const draw = () => {
     const q = $('find').value.trim().toLowerCase();
     $('wl').innerHTML = Object.entries(VOCAB).map(([k, [name, list]]) => { const l = list.filter(e => !q || e.join(' ').toLowerCase().includes(q)); return l.length ? `<div class="row topic"><h3>${name}</h3><button data-t="${k}">이 주제 연습</button></div><ul class="list">${l.map(e => `<li><b lang="en">${e[0]}</b>${e[1]}<small lang="en">${e[2]}</small></li>`).join('')}</ul>` : ''; }).join('') || '<p style="margin-top:16px">찾는 단어가 없습니다.</p>';
@@ -362,10 +367,17 @@ const redraw = () => { drawLevel(); if (!$('stats').hidden) drawStats(); };
 const sum = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
 // ---------- 실시간 대결 ----------
 function endLive() { Duel.quit(); Object.assign(S, live.set); live = null; document.body.classList.remove('racing'); $('count').hidden = true; change(); }
+const recent = {};
 Duel.init({
   valid: c => ['r', 'e', 'v'].includes(c.k) && Number.isInteger(c.i) && c.i >= 0 && c.i < (c.k === 'r' ? READING : c.k === 'e' ? WRITING : [0]).length && Object.hasOwn(VOCAB, c.t) && [0, 30, 60].includes(c.s) && Number.isInteger(c.e),
-  texts: () => [...READING.map((p, i) => ['r:' + i, '리딩: ' + p.ko]), ...Object.entries(VOCAB).map(([k, v]) => ['v:' + k, '어휘: ' + v[0]]), ...WRITING.map((p, i) => ['e:' + i, '라이팅: ' + p.ko])],
-  label: c => c.k === 'v' ? '어휘 ' + VOCAB[c.t][0] : c.k === 'r' ? '리딩 ' + READING[c.i].ko : '라이팅 ' + WRITING[c.i].ko,
+  texts: () => group('무작위', option('r:*', '무작위 리딩 지문') + option('v:*', '무작위 어휘') + option('e:*', '무작위 라이팅')) + byLevel((p, i) => option('r:' + i, p.ko), '리딩 ') + group('어휘', Object.entries(VOCAB).map(([k, v]) => option('v:' + k, v[0])).join('')) + byTask((p, i) => option('e:' + i, p.ko), '라이팅 '),
+  // 무작위는 시작할 때 정한다. 최근에 나온 글은 절반이 지나기 전까지 다시 나오지 않는다.
+  draw: c => {
+    const all = c.k === 'v' ? Object.keys(VOCAB) : [...(c.k === 'r' ? READING : WRITING).keys()], old = recent[c.k] ||= [], left = all.filter(x => !old.includes(x)), x = left[Math.floor(Math.random() * left.length)];
+    old.push(x); if (old.length > all.length / 2) old.shift();
+    return c.k === 'v' ? { ...c, t: x } : { ...c, i: x };
+  },
+  label: c => c.x ? { r: '무작위 리딩 지문', v: '무작위 어휘', e: '무작위 라이팅' }[c.k] : c.k === 'v' ? '어휘 ' + VOCAB[c.t][0] : c.k === 'r' ? '리딩 ' + READING[c.i].ko : '라이팅 ' + WRITING[c.i].ko,
   end: () => { if (live) endLive(); },
   begin(c, wait) {
     const go = performance.now() + wait, me = live = { set: live ? live.set : { ...S } };
