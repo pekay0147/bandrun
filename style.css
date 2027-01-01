@@ -2,7 +2,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{height:100%;scrollbar-gutter:stable}
-body{margin:0;min-height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.55 'Pretendard Variable',Pretendard,system-ui,sans-serif;letter-spacing:-.01em;overflow-x:clip}
+body{margin:0;min-height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.55 'Pretendard Variable',Pretendard,system-ui,sans-serif;letter-spacing:-.01em;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
 section{scroll-margin-top:300px}
 main{flex:1;display:flex;flex-direction:column}
 .band{width:100%;padding:28px max(20px,calc((100% - 1040px)/2))}
@@ -49,7 +49,7 @@ svg.chart{display:block;width:100%;height:190px;overflow:visible}svg text{fill:v
 
 /* 계정, 랭킹 */
 #me{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:10px 0}#me[aria-current]{color:var(--me)}#level+#me{margin-left:0}
-#account{max-width:460px;margin-inline:auto}#account p{color:var(--dim)}#account form{display:grid;margin:22px 0 12px}#account form label{margin:0 0 6px}#account form input{margin-bottom:18px}#aMsg{color:var(--ink)!important;min-height:1.6em}#account .row button{padding-inline:0;margin-right:10px}#account .row .main{padding-inline:20px}#sure{margin-top:16px}
+#account{max-width:480px;margin-inline:auto;padding-inline:20px}#account p{color:var(--dim)}#account form{display:grid;margin:22px 0 12px}#account form label{margin:0 0 6px}#account form input{margin-bottom:18px}#aMsg{color:var(--ink)!important;min-height:1.6em}#account .row button{padding-inline:0;margin-right:10px}#account .row .main{padding-inline:20px}#sure{margin-top:16px}
 .fine{font-size:14px;color:var(--dim);margin-top:20px;max-width:68ch}.score #place{margin-top:12px;font-weight:600}.score a{color:#fff;text-underline-offset:4px}
 .board{list-style:none;padding:0;margin:24px 0 0}.board li{display:flex;align-items:baseline;gap:18px;padding:14px 16px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.board li>b{width:2.2em;color:var(--dim);font-weight:600}.board span{flex:1;font-weight:600}.board em{font:600 20px Geist,sans-serif}.board small{font-size:13px;margin-left:5px;color:var(--dim)}.board .top b,.board a{color:var(--me)}.board .top em{font-size:28px}.board .mine{background:var(--field);color:#fff;border-radius:12px;border-color:transparent;--dim:#ffffffd0;--me:#fff}
 
