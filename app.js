@@ -6,7 +6,7 @@ const day = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1)
 
 // ---------- 저장 ----------
 const KEY = 'bandrun1';
-const DB = { xp: 0, runs: [], best: {}, hit: {}, miss: {}, bad: {}, own: '', set: { kind: 'r', i: 0, topic: 'env', secs: 0, blind: false, pace: 40 } };
+const DB = { xp: 0, runs: [], best: {}, hit: {}, miss: {}, bad: {}, own: '', set: { kind: 'r', i: 0, topic: 'env', secs: 0, blind: false, pace: 40, view: 'swim' } };
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(DB, o, { set: { ...DB.set, ...o.set } }); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch {} Cloud.touch(); };
 const S = DB.set;
@@ -115,19 +115,22 @@ function racers() {
 }
 function drawTrack() {
   R.racers = racers();
-  $('track').innerHTML = R.racers.map(r => `<div class="lane ${r.id}"><span>${esc(r.name)}</span><div class="rail"><div class="run"></div></div><b>${r.wpm()}</b></div>`).join('');
+  const swim = S.view === 'swim'; $('track').className = swim ? 'pool' : '';
+  $('track').innerHTML = (swim ? '<canvas aria-hidden="true"></canvas>' : '') + R.racers.map(r => `<div class="lane ${r.id}"><span>${esc(r.name)}</span><div class="rail"><div class="run"></div></div><b>${r.wpm()}</b></div>`).join('');
+  if (swim) Swim.mount($('track').firstChild, R.racers);
   moveTrack();
 }
 function moveTrack() {
   const t = elapsed();
   // 시간 제한 모드의 결승선은 가장 빠른 상대보다 조금 앞에 둔다
   const goal = S.secs ? Math.max(40, ...R.racers.slice(1).map(r => r.wpm())) * 1.15 * 5 * S.secs / 60 : R.total;
-  const lanes = $('track').children;
+  const lanes = $('track').querySelectorAll('.lane'), pos = [];
   R.racers.forEach((r, i) => {
-    const p = Math.min(1, r.at(t) / goal), el = lanes[i].querySelector('.run');
-    el.style.width = p * 100 + '%';
+    const n = r.at(t), p = Math.min(1, n / goal), el = lanes[i].querySelector('.run');
+    el.style.width = p * 100 + '%'; pos.push({ p, n });
     if (!i) lanes[0].querySelector('b').textContent = r.wpm();
   });
+  if (S.view === 'swim') Swim.update(pos);
 }
 
 // ---------- 입력 ----------
@@ -152,6 +155,7 @@ $('inp').addEventListener('input', () => {
     const head = v.slice(0, i), wi = head.split(' ').length - 1, pos = i - (head.lastIndexOf(' ') + 1), w = R.words[wi]?.t;
     if (!w) break;
     const want = pos < w.length ? w[pos] : pos === w.length ? ' ' : '', ok = v[i] === want;
+    if (S.view === 'swim') Swim.stroke(ok);
     R.keys++; if (ok) R.good++; else R.wrong.add(wi);
     const c = want.toLowerCase();
     if (/[a-z]/.test(c)) { DB.hit[c] = (DB.hit[c] || 0) + 1; if (!ok) DB.miss[c] = (DB.miss[c] || 0) + 1; }
@@ -285,7 +289,7 @@ function controls() {
   $('pickL').hidden = S.kind === 'c' || S.kind === 'd'; $('pickL').firstChild.data = S.kind === 'v' ? '주제 ' : '지문 ';
   $('blindL').hidden = S.kind !== 'v'; $('blind').checked = S.blind;
   $('pace').innerHTML = [0, 20, 30, 40, 50, 60, 70, 80, 100].map(v => `<option value="${v}">${v ? v + ' WPM' : '없음'}</option>`).join(''); $('pace').value = S.pace;
-  $('own').hidden = S.kind !== 'c'; save();
+  $('view').value = S.view; $('own').hidden = S.kind !== 'c'; save();
 }
 function change(keepFriend) {
   if (!keepFriend) friend = null;
@@ -302,6 +306,7 @@ $('times').onclick = e => { const k = e.target.dataset.s; if (k) { S.secs = +k; 
 $('pick').onchange = e => { if (S.kind === 'v') S.topic = e.target.value; else S.i = +e.target.value; change(); };
 $('blind').onchange = e => { S.blind = e.target.checked; change(); };
 $('pace').onchange = e => { S.pace = +e.target.value; change(true); };
+$('view').onchange = e => { S.view = e.target.value; save(); drawTrack(); };
 $('again').onclick = () => { reset(); $('inp').focus(); };
 $('next').onclick = () => { advance(); $('inp').focus(); };
 $('ownText').value = DB.own;
@@ -347,7 +352,10 @@ const blank = () => ({ xp: 0, runs: [], best: {}, hit: {}, miss: {}, bad: {}, ow
 const mine = o => Object.fromEntries(Object.keys(blank()).map(k => [k, o[k] ?? blank()[k]]));
 const redraw = () => { drawLevel(); if (!$('stats').hidden) drawStats(); };
 const sum = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
+const reread = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(DB, mine(o)); } catch {} };
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) { reread(); redraw(); } });
 Cloud.init({
+  reread,
   get: () => mine(DB), redraw,
   clear() { Object.assign(DB, blank()); save(); $('ownText').value = ''; redraw(); },
   adopt(server, uid) {

@@ -14,8 +14,11 @@ const Cloud = (() => {
   // 기록 동기화
   const push = async () => { clearTimeout(timer); timer = 0; await rpc('br_save', { p_data: app.get() }); };
   const touch = () => { if (user && ready) { clearTimeout(timer); timer = setTimeout(() => push().catch(() => {}), 1500); } };
-  async function load() {
-    const uid = user.id, r = await rpc('br_me'); if (user?.id !== uid) return;
+  // 여러 탭이 동시에 로그인되면 한 탭씩 차례로 합쳐야 기록이 두 번 더해지지 않는다
+  const load = () => navigator.locks ? navigator.locks.request('bandrun-load', pull) : pull();
+  async function pull() {
+    if (!user) return; const uid = user.id, r = await rpc('br_me'); if (user?.id !== uid) return;
+    app.reread();
     nick = r.nick; app.adopt(r.save, uid); ready = true; await push(); header(); app.redraw();
   }
   const header = () => { $('me').textContent = user ? nick || '별명 정하기' : '로그인'; };
@@ -73,6 +76,7 @@ const Cloud = (() => {
     if (key === metric + week && $('board')) $('board').innerHTML = html;
   }
   async function finish(run, el) {
+    if (user && !nick) try { nick = (await rpc('br_me')).nick; header(); } catch {} // 다른 탭에서 별명을 정했을 수 있다
     if (!user || !nick) { el.innerHTML = `<a href="#account">${user ? '별명을 정하면' : '로그인하면'} 다음 기록부터 랭킹에 올라갑니다</a>`; return; }
     try {
       const r = await rpc('br_submit', { p_kind: run.kind, p_chars: run.n, p_dur: run.d, p_acc: run.acc, p_won: run.won });
