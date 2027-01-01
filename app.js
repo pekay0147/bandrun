@@ -351,7 +351,7 @@ function drawWords() {
   $('wl').onclick = e => { const t = e.target.dataset.t; if (t) { S.kind = 'v'; S.topic = t; change(); location.hash = 'practice'; } };
 }
 function route() {
-  const views = ['stats', 'words', ...(Cloud.on ? ['duel', 'rank', 'account'] : [])], h = Duel.on && location.hash.startsWith('#room-') ? 'duel' : location.hash.slice(1), v = views.includes(h) ? h : 'practice';
+  const views = ['stats', 'words', ...(Cloud.on ? ['duel', 'rank', 'account'] : [])], h = Duel.on && location.hash.startsWith('#room-') ? 'duel' : Cloud.on && location.hash.startsWith('#class-') ? 'rank' : location.hash.slice(1), v = views.includes(h) ? h : 'practice';
   if (v !== 'practice' && live) endLive();
   if (v !== 'practice' && R?.start && !R.done) reset();
   ['practice', 'stats', 'words', 'duel', 'rank', 'account'].forEach(s => $(s).hidden = s !== v);
