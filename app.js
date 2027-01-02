@@ -117,11 +117,12 @@ function racers() {
   if (S.pace) a.push({ id: 'pace', name: '페이스', at: t => S.pace * 5 / 60 * t, wpm: () => S.pace });
   return a;
 }
+const SCENES = ['swim', 'run', 'horse'];
 function drawTrack() {
   R.racers = racers();
-  const swim = S.view === 'swim'; $('track').className = swim ? 'pool' : '';
+  const swim = SCENES.includes(S.view); $('track').className = swim ? 'pool' : '';
   $('track').innerHTML = (swim ? '<canvas aria-hidden="true"></canvas>' : '') + R.racers.map(r => `<div class="lane ${r.id}"><span>${esc(r.name)}</span><div class="rail"><div class="run"></div></div><b>${r.wpm()}</b></div>`).join('');
-  if (swim) Swim.mount($('track').firstChild, R.racers);
+  if (swim) Swim.mount($('track').firstChild, R.racers, S.view);
   moveTrack();
 }
 function moveTrack() {
@@ -134,7 +135,7 @@ function moveTrack() {
     el.style.width = p * 100 + '%'; pos.push({ p, n });
     if (!i || live) lanes[i].querySelector('b').textContent = r.wpm();
   });
-  if (S.view === 'swim') Swim.update(pos);
+  if (SCENES.includes(S.view)) Swim.update(pos);
 }
 
 // ---------- 입력 ----------
@@ -162,7 +163,7 @@ $('inp').addEventListener('input', () => {
     const head = v.slice(0, i), wi = head.split(' ').length - 1, pos = i - (head.lastIndexOf(' ') + 1), w = R.words[wi]?.t;
     if (!w) break;
     const want = pos < w.length ? w[pos] : pos === w.length ? ' ' : '', ok = v[i] === want;
-    if (S.view === 'swim') Swim.stroke(ok);
+    if (SCENES.includes(S.view)) Swim.stroke(ok);
     R.keys++; if (ok) R.good++; else R.wrong.add(wi);
     const c = want.toLowerCase();
     if (/[a-z]/.test(c)) { DB.hit[c] = (DB.hit[c] || 0) + 1; if (!ok) DB.miss[c] = (DB.miss[c] || 0) + 1; }
@@ -379,6 +380,7 @@ Duel.init({
   },
   label: c => c.x ? { r: '무작위 리딩 지문', v: '무작위 어휘', e: '무작위 라이팅' }[c.k] : c.k === 'v' ? '어휘 ' + VOCAB[c.t][0] : c.k === 'r' ? '리딩 ' + READING[c.i].ko : '라이팅 ' + WRITING[c.i].ko,
   end: () => { if (live) endLive(); },
+  view: v => { if (v) { (live ? live.set : S).view = S.view = v; save(); controls(); } return S.view; },
   begin(c, wait) {
     const go = performance.now() + wait, me = live = { set: live ? live.set : { ...S } };
     Object.assign(S, { kind: c.k, i: c.i, topic: c.t, secs: c.s, blind: false }); seed = c.e; friend = null;

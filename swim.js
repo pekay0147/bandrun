@@ -1,9 +1,9 @@
-// 위에서 내려다본 수영장. 키를 칠 때마다 내 선수가 팔을 젓는다. 움직임이 없으면 그리기를 멈춘다.
+// 경주 화면. 수영장은 여기서 위에서 내려다본 모습으로 그리고, 달리기와 승마는 land.js가 그린다. 키를 칠 때마다 내 선수가 움직인다. 움직임이 없으면 그리기를 멈춘다.
 const Swim = (() => {
   const CAP = { me: '#ffd426', fr: '#ff5b4a', best: '#ffffff', pace: '#123a5c', v0: '#ff5b4a', v1: '#ffffff', v2: '#37d67a', v3: '#ff9a3d', v4: '#c9a2ff' }, SUIT = { me: '#1b2fd0', fr: '#8f1d2c', best: '#33475c', pace: '#0c2740', v0: '#8f1d2c', v1: '#33475c', v2: '#0c5a3a', v3: '#7a3410', v4: '#4b2a8c' };
   const SKIN = { me: '#f0bd97', fr: '#c98d63', best: '#f3c9a8', pace: '#a87050', v0: '#c98d63', v1: '#f3c9a8', v2: '#a87050', v3: '#eeb890', v4: '#8a5a40' };
-  const STEP = .17, still = matchMedia('(prefers-reduced-motion: reduce)');
-  let cv, g, W, H, L, R, sw = [], drops = [], rings = [], raf = 0, last = 0, awake = 0, time = 0, dark = false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let cv, g, W, H, L, R, sw = [], drops = [], rings = [], raf = 0, last = 0, awake = 0, time = 0, dark = false, land = null, kind = 'swim', STEP = .17;
   const ro = new ResizeObserver(() => { size(); wake(200); });
   function size() {
     if (!cv) return; const r = cv.getBoundingClientRect(); if (!r.width) return;
@@ -11,32 +11,41 @@ const Swim = (() => {
     L = W < 560 ? 58 : 84; R = W < 560 ? 44 : 64;
     const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); dark = m && +m[0] < 90;
   }
-  function mount(canvas, racers) {
+  function mount(canvas, racers, view = 'swim') {
+    kind = view; land = Land.KIND[kind] || null; STEP = land ? land.step : .17;
     ro.disconnect(); cv = canvas; g = cv.getContext('2d'); drops = []; rings = [];
-    sw = racers.map(r => ({ id: r.id, p: 0, x: 0, ph: 0, to: 0, v: 0, hit: 0 })); ro.observe(cv); size(); wake(200);
+    sw = racers.map(r => ({ id: r.id, p: 0, x: 0, ph: 0, to: 0, v: 0, hit: 0, gait: 0, moved: -1e4 })); ro.observe(cv); size(); wake(200);
   }
-  function update(list) { list.forEach((r, i) => { const s = sw[i]; if (!s) return; s.p = r.p; if (s.id !== 'me') s.to = r.n * STEP; }); wake(1200); }
-  function stroke(ok) { const s = sw[0]; if (!s) return; if (ok) s.to += STEP; else { s.hit = 1; s.slip = true; } wake(1200); }
+  function update(list) { list.forEach((r, i) => { const s = sw[i]; if (!s) return; s.p = r.p; if (s.id !== 'me' && r.n * STEP !== s.to) { s.to = r.n * STEP; s.moved = performance.now(); } }); wake(1200); }
+  function stroke(ok) { const s = sw[0]; if (!s) return; s.moved = performance.now(); if (ok) s.to += STEP; else { s.hit = 1; s.slip = true; } wake(1200); }
   function wake(ms) { awake = Math.max(awake, performance.now() + ms); if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   const lane = () => H / sw.length, px = s => L + 34 + s.x * (W - L - R - 62);
   function splash(x, y, n, f) { if (still.matches) return; for (let i = 0; i < n && drops.length < 160; i++) { const a = Math.random() * 6.3, v = (8 + Math.random() * 26) * f; drops.push({ x, y, vx: Math.cos(a) * v - 10, vy: Math.sin(a) * v, r: .7 + Math.random() * 1.5 * f, t: 0, d: .35 + Math.random() * .4 }); } }
+  // 발이 땅을 찰 때 뒤로 튀는 먼지와 잔디
+  function dust(s, oph, y, k) {
+    const kick = Math.floor(s.ph * 2) > Math.floor(oph * 2), n = s.slip ? 14 : kick ? (kind === 'horse' ? 4 : 2) : 0; s.slip = false; if (still.matches) return;
+    for (let i = 0; i < n && drops.length < 160; i++) drops.push({ x: px(s) - (kind === 'horse' ? 14 : 3) * k, y, vx: -12 - Math.random() * 46, vy: -10 - Math.random() * 42, r: (.8 + Math.random() * 1.1) * k, t: 0, d: .3 + Math.random() * .3, c: land.dust[i % 2], g: 170 });
+  }
   function frame(now) {
     raf = 0; if (!cv || !cv.isConnected || !cv.offsetParent) return;
     const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
-    const h = lane(), k = Math.min(1.35, h / 46);
+    const h = lane(), k = Math.min(1.35, h / (land ? land.size : 46));
     sw.forEach((s, i) => {
       const ox = s.x, oph = s.ph, y = h * (i + .5);
       s.x += (s.p - s.x) * (still.matches ? 1 : 1 - Math.exp(-dt * 5)); s.ph += (s.to - s.ph) * (1 - Math.exp(-dt * 11));
       s.v += ((s.x - ox) * W / Math.max(dt, .001) - s.v) * .08; s.hit = Math.max(0, s.hit - dt * 3);
+      s.gait += ((now - s.moved < 420 ? 1 : 0) - s.gait) * (1 - Math.exp(-dt * 9)); // 멈추면 다리를 모으고 선다
+      if (land) { dust(s, oph, h * (i + 1) - 6, k); return; }
       if (Math.floor(s.ph * 2) > Math.floor(oph * 2)) splash(px(s) + 25 * k, y + (Math.floor(s.ph * 2) % 2 ? 8 : -8) * k, 5, .8 * k);
       if (s.v > 3 && Math.random() < .5) splash(px(s) - 31 * k, y, 1, .55 * k);
       if (s.slip) { s.slip = false; splash(px(s) + 12 * k, y, 18, 1.7 * k); if (!still.matches) rings.push({ x: px(s) + 10 * k, y, t: 0 }); }
     });
-    drops = drops.filter(d => (d.t += dt) < d.d); drops.forEach(d => { d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= .95; d.vy *= .95; });
+    drops = drops.filter(d => (d.t += dt) < d.d); drops.forEach(d => { d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= .95; d.vy = d.vy * .95 + (d.g || 0) * dt; });
     rings = rings.filter(r => (r.t += dt) < .7);
     draw(h, k); if (now < awake) raf = requestAnimationFrame(frame);
   }
   function draw(h, k) {
+    if (land) { Land.ground({ g, W, H, L, R, n: sw.length, h, dark }, kind); sw.forEach((s, i) => Land.figure(g, s, px(s), h * (i + 1) - 6, k, kind, still.matches, time)); drops.forEach(d => { g.globalAlpha = .85 * (1 - d.t / d.d); g.fillStyle = d.c; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 7); g.fill(); }); g.globalAlpha = 1; return deck(h); }
     const wg = g.createLinearGradient(0, 0, 0, H); wg.addColorStop(0, dark ? '#0f5f9c' : '#35b3ea'); wg.addColorStop(1, dark ? '#0b4580' : '#1795dc');
     g.fillStyle = wg; g.fillRect(0, 0, W, H);
     // 바닥 레인 표시
@@ -56,9 +65,12 @@ const Swim = (() => {
     sw.forEach((s, i) => swimmer(s, px(s), h * (i + .5), k));
     g.fillStyle = '#ffffffe0'; drops.forEach(d => { g.globalAlpha = 1 - d.t / d.d; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 7); g.fill(); });
     g.globalAlpha = 1; rings.forEach(r => { g.strokeStyle = `rgba(255,255,255,${.8 - r.t})`; g.lineWidth = 2; g.beginPath(); g.ellipse(r.x, r.y, 10 + r.t * 46, 7 + r.t * 26, 0, 0, 7); g.stroke(); });
-    // 양쪽 데크와 터치패드
+    deck(h);
+  }
+  // 양쪽 이름표와 속도 칸
+  function deck(h) {
     g.fillStyle = dark ? '#222226' : '#ffffff'; g.fillRect(0, 0, L, H); g.fillRect(W - R, 0, R, H);
-    g.fillStyle = dark ? '#3a3a42' : '#dfe5ea'; g.fillRect(L - 4, 0, 4, H); g.fillStyle = '#ffd426'; g.fillRect(W - R, 0, 4, H);
+    g.fillStyle = dark ? '#3a3a42' : '#dfe5ea'; g.fillRect(L - 4, 0, 4, H); if (!land) { g.fillStyle = '#ffd426'; g.fillRect(W - R, 0, 4, H); }
     g.fillStyle = dark ? '#3a3a42' : '#e8ecef'; for (let i = 1; i < sw.length; i++) { g.fillRect(0, h * i - .5, L, 1); g.fillRect(W - R + 4, h * i - .5, R, 1); }
   }
   // 자유형: 손은 앞으로 뻗었다가(0) 물속으로 당기고(0~.5) 물 밖 바깥쪽으로 돌아온다(.5~1)

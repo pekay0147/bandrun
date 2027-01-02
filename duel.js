@@ -84,7 +84,7 @@ const Duel = (() => {
     } else {
       const H = isHost(), busy = race && race.list.some(p => !p.fin && !p.left);
       box.innerHTML = `<h2>방 ${esc(code)}</h2><div class="row"><button class="main" id="cp">초대 링크 복사</button><button id="lv">방 나가기</button><span id="cpMsg" role="status"></span></div>${nameRow}<ol class="board">${people.map((p, i) => `<li class="${p.id === id ? 'mine' : ''}"><span>${esc(p.name)}${p.id === id ? ' (나)' : ''}</span>${i ? '' : '<small>방장</small>'}</li>`).join('') || '<li>연결하는 중입니다.</li>'}</ol>
-      ${H ? `<div class="opts set"><label>글 <select id="dText">${app.texts()}</select></label><label>시간 <select id="dTime"><option value="0">끝까지</option><option value="30">30초</option><option value="60">60초</option></select></label></div><div class="row"><button class="main go" id="st"${people.length < 2 ? ' disabled' : ''}>${people.length < 2 ? '상대를 기다리는 중' : '시작'}</button></div>` : people.length ? `<p class="wait">${esc(app.label(cfg))}, ${cfg.s ? cfg.s + '초' : '끝까지'}. ${esc(hostName())} 시작하면 바로 출발합니다.</p>` : ''}<p role="status">${esc(note || (busy ? '경기가 진행 중입니다.' : ''))}</p>`;
+      <div class="opts set"><label>내 경주 화면 <select id="dView"></select></label></div>${H ? `<div class="opts set"><label>글 <select id="dText">${app.texts()}</select></label><label>시간 <select id="dTime"><option value="0">끝까지</option><option value="30">30초</option><option value="60">60초</option></select></label></div><div class="row"><button class="main go" id="st"${people.length < 2 ? ' disabled' : ''}>${people.length < 2 ? '상대를 기다리는 중' : '시작'}</button></div>` : people.length ? `<p class="wait">${esc(app.label(cfg))}, ${cfg.s ? cfg.s + '초' : '끝까지'}. ${esc(hostName())} 시작하면 바로 출발합니다.</p>` : ''}<p role="status">${esc(note || (busy ? '경기가 진행 중입니다.' : ''))}</p>`;
       $('lv').onclick = () => { leave(); note = ''; location.hash = 'duel'; draw(v); };
       $('cp').onclick = async () => { const u = location.origin + location.pathname + '#room-' + code; try { await navigator.clipboard.writeText(u); $('cpMsg').textContent = '복사했습니다. 친구에게 보내세요.'; } catch { $('cpMsg').textContent = u; } };
       if (H) {
@@ -94,6 +94,7 @@ const Duel = (() => {
         $('st').onclick = start;
       }
     }
+    if ($('dView')) { $('dView').innerHTML = $('view').innerHTML; $('dView').value = app.view(); $('dView').onchange = e => app.view(e.target.value); }
     if ($('gn')) { $('gn').onchange = e => { try { localStorage.setItem('bandrun-guest', tidy(e.target.value)); } catch {} if (ch && joined) track(); }; }
     if (keep && $(keep[0])) { $(keep[0]).value = keep[1]; $(keep[0]).focus(); }
   }
